@@ -72,8 +72,9 @@ def gen_structured(rng, words):
 
 
 class TextSource:
-    def __init__(self, corpus, charset, max_len, seed, rare_ratio=0.12):
+    def __init__(self, corpus, charset, max_len, seed, rare_ratio=0.12, min_len=1):
         self.rng = random.Random(seed)
+        self.min_len = min_len
         self.rare_ratio = rare_ratio
         self.charset = charset
         self.max_len = max_len
@@ -131,6 +132,23 @@ class TextSource:
         return letters == 0 or eth / letters >= 0.5  # drop mostly-Latin lines
 
     def sample(self):
+        """One label. With min_len > 3, join pieces (corpus spans, structured strings,
+        rare-letter phrases) into a long document-style line of min_len..max_len chars."""
+        if self.min_len <= 3:
+            return self._piece()
+        target = self.rng.randint(self.min_len, self.max_len)
+        out = self._piece()
+        while len(out) < target:
+            nxt = self._piece()
+            if not nxt:
+                continue
+            out = f"{out} {nxt}" if out else nxt
+        if len(out) > self.max_len:
+            cut = out.rfind(" ", 0, self.max_len + 1)
+            out = out[: cut if cut >= self.min_len else self.max_len]
+        return out.strip()
+
+    def _piece(self):
         r = self.rng.random()
         if r < self.rare_ratio and self.rare:
             return self.sample_rare()
@@ -278,7 +296,7 @@ def work(job):
     args = G["args"]
     rng = random.Random(args.seed * 1_000_003 + worker_id)
     if "src" not in G:  # load the corpus once per process, not per job
-        G["src"] = TextSource(args.corpus, G["charset"], args.max_len, 0, args.rare_ratio)
+        G["src"] = TextSource(args.corpus, G["charset"], args.max_len, 0, args.rare_ratio, args.min_len)
     src = G["src"]
     src.rng = random.Random(rng.randrange(1 << 30))
     out = Path(args.out)
@@ -329,6 +347,8 @@ def main():
                     help="max characters per line; keep <= CTC time steps / 1.6 for the input width")
     ap.add_argument("--workers", type=int, default=os.cpu_count())
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--min-len", type=int, default=1,
+                    help="join pieces into lines of at least this many chars (long-line stage)")
     ap.add_argument("--rare-ratio", type=float, default=0.12,
                     help="share of lines built around rare Ethiopic letters")
     ap.add_argument("--min-contrast", type=float, default=70,
