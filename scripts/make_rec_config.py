@@ -1,0 +1,101 @@
+"""Derive an Amharic recognition config from the stock PP-OCRv5 server rec config.
+
+    python scripts/make_rec_config.py --stage s1 --train out/synth_v1/train.txt \
+        --val out/synth_v1/val.txt --data-dir out/synth_v1 --out configs/gen/rec_s1.yml
+
+Stages differ in input width, because PPHGNetV2_B4 emits width/8 CTC time steps
+and CTC needs comfortably more steps than characters:
+    s1    48x320  -> 40 steps,  labels <= 25 chars  (short synthetic lines)
+    long  48x1920 -> 240 steps, labels <= 120 chars (Fidel typed lines are ~1750px wide at h=48)
+"""
+import argparse
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+BASE = ROOT / "third_party/PaddleOCR/configs/rec/PP-OCRv5/PP-OCRv5_server_rec.yml"
+
+STAGES = {
+    "s1":   {"width": 320,  "max_len": 25,  "bs": 128, "epochs": 20, "lr": 5e-4},
+    "long": {"width": 1920, "max_len": 120, "bs": 32,  "epochs": 20, "lr": 2e-4},
+}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--stage", choices=STAGES, required=True)
+    ap.add_argument("--data-dir", required=True)
+    ap.add_argument("--train", nargs="+", required=True, help="label files (relative to --data-dir)")
+    ap.add_argument("--ratio", nargs="+", type=float, help="sampling ratio per train label file")
+    ap.add_argument("--val", required=True)
+    ap.add_argument("--dict", default=str(ROOT / "dict/amharic_dict_v1.txt"))
+    ap.add_argument("--pretrained", default=str(ROOT / "data/pretrained/PP-OCRv5_server_rec_pretrained"))
+    ap.add_argument("--checkpoint", help="resume/continue from this model (no .pdparams suffix)")
+    ap.add_argument("--save-dir", required=True)
+    ap.add_argument("--epochs", type=int)
+    ap.add_argument("--bs", type=int)
+    ap.add_argument("--eval-every", type=int, default=2000)
+    ap.add_argument("--workers", type=int, default=16)
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args()
+    st = dict(STAGES[a.stage])
+    if a.epochs:
+        st["epochs"] = a.epochs
+    if a.bs:
+        st["bs"] = a.bs
+
+    c = yaml.safe_load(BASE.read_text())
+    g = c["Global"]
+    g.update({
+        "model_name": f"amharic_server_rec_{a.stage}",
+        "epoch_num": st["epochs"],
+        "save_model_dir": a.save_dir,
+        "eval_batch_step": [0, a.eval_every],
+        "character_dict_path": a.dict,
+        "max_text_length": st["max_len"],
+        "use_space_char": True,
+        "distributed": False,
+        "pretrained_model": None if a.checkpoint else a.pretrained,
+        "checkpoints": None,
+        "save_res_path": f"{a.save_dir}/predicts.txt",
+        "d2s_train_image_shape": [3, 48, st["width"]],
+        "infer_img": None,
+    })
+    if a.checkpoint:  # continue training from earlier stage weights (fresh optimizer)
+        g["pretrained_model"] = a.checkpoint
+    c["Optimizer"]["lr"]["learning_rate"] = st["lr"]
+
+    for h in c["Architecture"]["Head"]["head_list"]:
+        if "NRTRHead" in h:
+            h["NRTRHead"]["max_text_length"] = st["max_len"]
+
+    tr = c["Train"]
+    tr["dataset"]["data_dir"] = a.data_dir
+    tr["dataset"]["label_file_list"] = a.train
+    if a.ratio:
+        tr["dataset"]["ratio_list"] = a.ratio
+    for t in tr["dataset"]["transforms"]:
+        if "RecConAug" in t:
+            t["RecConAug"]["image_shape"] = [48, st["width"], 3]
+            t["RecConAug"]["max_text_length"] = st["max_len"]
+    s = tr["sampler"]
+    s["scales"] = [[st["width"], 32], [st["width"], 48], [st["width"], 64]]
+    s["first_bs"] = st["bs"]
+    tr["loader"]["batch_size_per_card"] = st["bs"]
+    tr["loader"]["num_workers"] = a.workers
+
+    ev = c["Eval"]
+    ev["dataset"]["data_dir"] = a.data_dir
+    ev["dataset"]["label_file_list"] = [a.val]
+    for t in ev["dataset"]["transforms"]:
+        if "RecResizeImg" in t:
+            t["RecResizeImg"]["image_shape"] = [3, 48, st["width"]]
+    ev["loader"]["batch_size_per_card"] = st["bs"]
+
+    Path(a.out).write_text(yaml.safe_dump(c, sort_keys=False, allow_unicode=True))
+    print(f"wrote {a.out}: {st['width']}px, max_len {st['max_len']}, bs {st['bs']}, {st['epochs']} epochs")
+
+
+if __name__ == "__main__":
+    main()
