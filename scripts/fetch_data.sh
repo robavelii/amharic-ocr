@@ -47,7 +47,8 @@ fidel() {
   done
   for s in test train; do
     if [[ ! -d $s ]]; then
-      curl -fL --progress-bar -o $s.zip "$HF/Muller01/fidel-dataset/resolve/main/$s.zip"
+      # hf download resumes after dropped connections (curl died at 1% on this host)
+      ../../.venv/bin/hf download Muller01/fidel-dataset "$s.zip" --repo-type dataset --local-dir . >/dev/null
       python3 -m zipfile -e $s.zip . && rm -rf __MACOSX && find $s -name .DS_Store -delete
       rm -f $s.zip
     fi
