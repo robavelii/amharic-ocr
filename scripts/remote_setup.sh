@@ -20,6 +20,7 @@ if [[ ! -d third_party/PaddleOCR ]]; then
 fi
 uv pip install -r third_party/PaddleOCR/requirements.txt
 git -C third_party/PaddleOCR rev-parse --short HEAD > third_party/PaddleOCR.rev
+bash scripts/patch_paddleocr.sh
 
 python - <<'EOF'
 import paddle
