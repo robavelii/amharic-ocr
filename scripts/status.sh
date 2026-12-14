@@ -33,6 +33,11 @@ for f in logs/train_s1.log logs/train_long.log logs/train_det.log logs/train_mob
   [[ -n "$prog" ]] && echo "    now:  $prog"
   [[ -n "$best" ]] && echo "    best (held-out val): $best"
 done
+if [[ -f logs/train_trocr.log ]]; then
+  echo "  trocr"
+  echo "    now:  $(grep -E "^epoch .* step" logs/train_trocr.log | tail -1)"
+  echo "    best (held-out val): $(grep "new best" logs/train_trocr.log | tail -1 | sed 's/^ *//')"
+fi
 for f in logs/run_*.log; do
   grep -qE "^type +lines +CER" "$f" 2>/dev/null || continue
   echo "  Fidel test, $(basename "$f" .log | sed 's/^run_//'):"
