@@ -56,7 +56,8 @@ directory, not from `data_dir`.
 ## Phases
 
 Queue on the box: `s1` (48x320 short lines, AMP O2, ~5.5 h) then `long` (48x1920, Fidel +
-long synthetic + short lines, ~6-7 h) then `det` (synthetic pages, 4 h budget).
+long synthetic + short lines, ~6-7 h) then `det` (synthetic pages, 4 h budget) then
+`mobile` (PP-OCRv5 mobile rec, short then long lines, 2 h + 3 h budgets).
 The container gets 32 effective cores: render with 8 workers while a phase trains.
 
 ## Results so far
