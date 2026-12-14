@@ -3,7 +3,8 @@
     python scripts/make_rec_config.py --stage s1 --train out/synth_v1/train.txt \
         --val out/synth_v1/val.txt --data-dir out/synth_v1 --out configs/gen/rec_s1.yml
 
-Stages differ in input width, because PPHGNetV2_B4 emits width/8 CTC time steps
+Stages differ in input width, because the backbones emit width/8 CTC time steps (in
+training too, once scripts/patch_paddleocr.sh has run; upstream fixes training at 40 steps)
 and CTC needs comfortably more steps than characters:
     s1    48x320  -> 40 steps,  labels <= 25 chars  (short synthetic lines)
     long  48x1920 -> 240 steps, labels <= 120 chars (Fidel typed lines are ~1750px wide at h=48)
@@ -45,6 +46,9 @@ def main():
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--amp", default="O2", choices=["off", "O1", "O2"],
                     help="mixed precision; O2 measured 1.79x fp32 on the L40 for s1")
+    ap.add_argument("--ds-width", action="store_true",
+                    help="group batches by aspect ratio (label files need w,h columns: scripts/add_wh.py)")
+    ap.add_argument("--max-w", type=int, default=3200, help="--ds-width: widest batch, px")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     st = dict(STAGES[a.stage])
@@ -95,8 +99,13 @@ def main():
             t["RecConAug"]["image_shape"] = [48, st["width"], 3]
             t["RecConAug"]["max_text_length"] = st["max_len"]
     s = tr["sampler"]
-    s["scales"] = [[st["width"], 32], [st["width"], 48], [st["width"], 64]]
+    # long lines at h=32 can get fewer CTC steps (width/8) than characters, so skip it there
+    heights = [32, 48, 64] if a.stage == "s1" else [48, 64]
+    s["scales"] = [[st["width"], h] for h in heights]
     s["first_bs"] = st["bs"]
+    if a.ds_width:
+        tr["dataset"]["ds_width"] = True
+        s["max_w"] = a.max_w
     tr["loader"]["batch_size_per_card"] = st["bs"]
     tr["loader"]["num_workers"] = a.workers
 
