@@ -1,0 +1,64 @@
+# amharic-ocr
+
+Amharic OCR engine: PaddleOCR detection plus our own Amharic recognition model.
+Plan: [docs/plan.md](docs/plan.md). Review and corrections: [docs/plan-review.md](docs/plan-review.md).
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `dict/build_dict.py`, `dict/amharic_dict_v1.txt` | Frozen recognition dictionary (468 entries). Never edit v1; write v2. |
+| `synth/render_lines.py` | Synthetic line renderer with office-paper augmentations and font-coverage checks |
+| `scripts/box.sh` | ssh, push, pull and gpu status for the vast.ai box (instance id from `~/.vast-tagger`) |
+| `scripts/remote_setup.sh` | On the box: py3.12 venv, paddlepaddle-gpu 3.4.0 (cu129), PaddleOCR source |
+| `scripts/fetch_data.sh` | On the box: open fonts, AfriBERTa Amharic text, Fidel |
+| `scripts/instance_fonts.py` | Cuts static weight and width instances from variable Ethiopic fonts |
+| `scripts/make_rec_config.py` | Builds a rec config from stock PP-OCRv5 server rec (stages `s1` = 48x320, `long` = 48x1920) |
+| `scripts/eval_rec.py` | CER, WER and line accuracy at native aspect ratio, per Fidel type |
+
+On the box everything lives in `/workspace/amharic-ocr`. `box.sh push` syncs code only;
+it never touches `.venv`, `third_party`, `data`, `out`, `runs`, `logs` or `configs/gen`.
+
+## Run
+
+```bash
+scripts/box.sh push
+scripts/box.sh gpu          # make sure vLLM isn't holding the card
+scripts/box.sh ssh
+```
+
+On the box:
+
+```bash
+cd /workspace/amharic-ocr
+bash scripts/remote_setup.sh            # once
+bash scripts/fetch_data.sh all          # once; Fidel train is 11.5 GB
+.venv/bin/python synth/render_lines.py --corpus data/text/am_train.txt --fonts data/fonts \
+  --dict dict/amharic_dict_v1.txt --out out/synth_v1 -n 2000000 --workers 64 --max-len 25
+# split labels.txt into train.txt / val.txt, then:
+.venv/bin/python scripts/make_rec_config.py --stage s1 --data-dir $PWD/out/synth_v1 \
+  --train $PWD/out/synth_v1/train.txt --val $PWD/out/synth_v1/val.txt \
+  --save-dir $PWD/runs/s1 --out configs/gen/rec_s1.yml
+cd third_party/PaddleOCR && nohup ../../.venv/bin/python tools/train.py -c ../../configs/gen/rec_s1.yml \
+  > ../../logs/s1.log 2>&1 &
+```
+
+Label paths in configs must be absolute: PaddleOCR resolves them from the working
+directory, not from `data_dir`.
+
+## Results so far
+
+Smoke run, 14 Dec 2026: PP-OCRv5 server rec, 58k synthetic short lines, 4 epochs,
+about 8 minutes on the L40.
+
+| Test | Lines | CER | WER | Line acc |
+| --- | --- | --- | --- | --- |
+| Synthetic val (held out) | 2,000 | 1.21% | 4.07% | 91.3% |
+| **Fidel typed test (full)** | 5,924 | **4.97%** | 12.01% | 22.7% |
+| Fidel handwritten (400) | 400 | 60.5% | n/a | 0% (never trained on handwriting) |
+| Fidel HDD (18th-century manuscripts) | 800 | ~100% | n/a | out of domain, see review |
+
+For reference, the plan cites 4.05% CER on Fidel typed as the current public best.
+
+Top Fidel typed errors: missed spaces (1,934), `:` read as `፡` (217, a label convention),
+then rare letters ጼ ዒ ጯ ቩ ኼ ሿ ጰ ኆ ጇ ጬ confused with common look-alikes.
