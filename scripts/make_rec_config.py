@@ -17,7 +17,9 @@ ROOT = Path(__file__).resolve().parent.parent
 BASES = {  # both backbones emit width/8 CTC time steps (measured), so stages are shared
     "server": ROOT / "third_party/PaddleOCR/configs/rec/PP-OCRv5/PP-OCRv5_server_rec.yml",
     "mobile": ROOT / "third_party/PaddleOCR/configs/rec/PP-OCRv5/PP-OCRv5_mobile_rec.yml",
+    "v6_medium": ROOT / "third_party/PaddleOCR/configs/rec/PP-OCRv6/PP-OCRv6_medium_rec.yml",
 }
+PRETRAINED = {"server": "PP-OCRv5_server_rec", "mobile": "PP-OCRv5_mobile_rec", "v6_medium": "PP-OCRv6_medium_rec"}
 
 STAGES = {
     "s1":   {"width": 320,  "max_len": 25,  "bs": 128, "epochs": 20, "lr": 5e-4},
@@ -52,7 +54,7 @@ def main():
         st["bs"] = a.bs
 
     if not a.pretrained:
-        a.pretrained = str(ROOT / f"data/pretrained/PP-OCRv5_{a.model}_rec_pretrained")
+        a.pretrained = str(ROOT / f"data/pretrained/{PRETRAINED[a.model]}_pretrained")
     c = yaml.safe_load(BASES[a.model].read_text())
     g = c["Global"]
     g.update({
