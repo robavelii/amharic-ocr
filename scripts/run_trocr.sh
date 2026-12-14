@@ -12,23 +12,32 @@ export HF_HOME=/workspace/hf
 ts() { date '+%F %T'; }
 
 if pgrep -f "[v]llm serve" >/dev/null; then echo "vLLM is running and holds the GPU; stop it first"; exit 1; fi
+[[ -f data/fidel/paddle/train_crop.txt && -d data/fidel/test_crop ]] || { echo "missing Fidel crops: run the long phase first"; exit 1; }
 [[ -x $TPY ]] || { echo "missing .venv-trocr: python3 -m venv --system-site-packages .venv-trocr && .venv-trocr/bin/pip install rapidfuzz"; exit 1; }
 
 # 800k synthetic s1 lines (more than the time budget can use) and short real lines from
 # Fidel train (<= 25 chars), all relative to the repo root.
 head -n 800000 out/synth_v1/train.txt | sed "s|^images/|out/synth_v1/images/|" > logs/trocr_s1_rel.txt
-awk -F'\t' 'length($2) <= 25' data/fidel/paddle/train.txt > logs/trocr_fidel_short_train.txt
 # Shared short-line test sets (same files for every model):
 #   synthetic: held-out s1 lines; fidel: Fidel TEST typed/handwritten/synthetic lines <= 25 chars
 sed "s|^images/|out/synth_v1/images/|" out/synth_v1/val.txt > logs/short_test_synth.txt
+# (Python, not awk: the box's mawk counts bytes, and Ethiopic letters are 3 bytes each.)
+# Fidel images are the ink-cropped copies (scripts/crop_lines.py, made by the long phase).
 $PY - <<'EOF'
 import csv
+from pathlib import Path
+with open("logs/trocr_fidel_short_train.txt", "w", encoding="utf-8") as f:
+    for line in open("data/fidel/paddle/train_crop.txt", encoding="utf-8"):
+        p, t = line.rstrip("\n").split("\t", 1)
+        if 0 < len(" ".join(t.split())) <= 25:
+            f.write(line)
 keep = {"typed", "handwritten", "synthetic"}
 with open("logs/short_test_fidel.txt", "w", encoding="utf-8") as f:
     for r in csv.DictReader(open("data/fidel/test_labels.csv", encoding="utf-8")):
         t = " ".join(r["line_text"].split())
-        if r["type"] in keep and 0 < len(t) <= 25:
-            f.write(f"data/fidel/test/{r['image_filename']}\t{t}\n")
+        img = Path("data/fidel/test_crop") / Path(r["image_filename"]).with_suffix(".jpg").name
+        if r["type"] in keep and 0 < len(t) <= 25 and img.exists():
+            f.write(f"{img}\t{t}\n")
 EOF
 wc -l logs/trocr_fidel_short_train.txt logs/short_test_synth.txt logs/short_test_fidel.txt
 
@@ -42,7 +51,7 @@ grep -E "new best|finished" logs/train_trocr.log | tail -2
 echo "$(ts) short-line comparison (CER on lines <= 25 chars)"
 for t in synth fidel; do
   $TPY scripts/trocr_train.py --eval-only --out "$R" --data-dir "$W" --labels "logs/short_test_$t.txt" \
-    --report "$R/eval_short_$t.tsv" 2>&1 | grep "^trocr"
+    --report "$R/eval_short_$t.tsv" 2>&1 | grep "^trocr" || echo "  trocr eval failed"
   for m in s1:configs/gen/rec_s1.yml:runs/s1/best_accuracy long:configs/gen/rec_long.yml:runs/long/best_accuracy \
            mobile:configs/gen/rec_mobile_long.yml:runs/mobile/long/best_accuracy \
            v6m:configs/gen/rec_v6m_long.yml:runs/v6m/long/best_accuracy; do
@@ -50,7 +59,7 @@ for t in synth fidel; do
     [[ -f $cfg && -f $model.pdparams ]] || continue
     echo "  $name:"
     $PY scripts/eval_rec.py -c "$cfg" --model "$model" --labels "logs/short_test_$t.txt" --images "$W" 2>&1 \
-      | grep -E "^(all|type)" | sed 's/^/    /'
+      | grep -E "^(all|type)" | sed 's/^/    /' || echo "    eval failed"
   done
 done
 echo "$(ts) done"
