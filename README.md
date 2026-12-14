@@ -59,7 +59,8 @@ Queue on the box: `s1` (48x320 short lines, AMP O2, ~5.5 h) then `long` (48x1920
 long synthetic + short lines, ~6-7 h) then `det` (synthetic pages, 4 h budget) then
 `mobile` (PP-OCRv5 mobile rec, short then long lines, 2 h + 3 h budgets) then `v6m`
 (PP-OCRv6 medium rec, same recipe) then `trocr` (TrOCR-base challenger with a character vocabulary,
-short lines only, 4 h budget, then a like-for-like short-line comparison of every model). Status from your laptop: `scripts/status.sh`.
+short lines only, 4 h budget, then a like-for-like short-line comparison of every model). Status from your laptop: `scripts/status.sh`; without it, the box publishes the same
+status every 30 min to `STATUS.txt` in the private HF repo (`scripts/heartbeat.sh`).
 The container gets 32 effective cores: render with 8 workers while a phase trains.
 
 ## Results so far
