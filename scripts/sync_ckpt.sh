@@ -5,7 +5,7 @@
 #   bash scripts/sync_ckpt.sh s1            upload once
 #   bash scripts/sync_ckpt.sh s1 --every 60 upload every 60 minutes until the run's log says done
 #
-# Repo: $HF_REPO, default <your hf user>/amharic-ocr, created private on first upload.
+# Repo: $HF_REPO, default robavelii/amharic-ocr (private).
 # Uploads best_accuracy + latest weights, run config, train log, eval results.
 # Optimizer state (.pdopt) is included only with --with-opt (needed to resume, ~2x size).
 set -euo pipefail
@@ -17,9 +17,10 @@ while [[ $# -gt 0 ]]; do
   case "$1" in --every) EVERY="$2"; shift 2 ;; --with-opt) OPT=1; shift ;; *) echo "bad arg $1"; exit 1 ;; esac
 done
 
-user="$($HF auth whoami 2>/dev/null | sed -n 's/^user: *//p; 1{/^user/!p}' | head -1 | awk '{print $NF}')"
+user="$($HF auth whoami 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | sed -n 's/^ *user: *//p' | head -1)"
 [[ -n "$user" ]] || { echo "not logged in: run  .venv/bin/hf auth login  on the box"; exit 1; }
-REPO="${HF_REPO:-$user/amharic-ocr}"
+REPO="${HF_REPO:-robavelii/amharic-ocr}"
+echo "hf user $user -> $REPO"
 
 upload() {
   local stage; stage="$(mktemp -d)"
