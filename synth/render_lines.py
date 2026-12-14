@@ -72,8 +72,9 @@ def gen_structured(rng, words):
 
 
 class TextSource:
-    def __init__(self, corpus, charset, max_len, seed):
+    def __init__(self, corpus, charset, max_len, seed, rare_ratio=0.12):
         self.rng = random.Random(seed)
+        self.rare_ratio = rare_ratio
         self.charset = charset
         self.max_len = max_len
         self.lines = []
@@ -85,6 +86,42 @@ class TextSource:
         if not self.lines:
             sys.exit(f"no usable lines in {corpus}")
         self.words = [w for l in self.lines[:20000] for w in l.split() if len(w) > 1][:50000]
+        self._build_rare_index()
+
+    def _build_rare_index(self, rare_share=0.002):
+        """Index words by the rare Ethiopic letters they contain. A letter is rare when it
+        makes up under `rare_share` of the most common letter's count (or never appears)."""
+        from collections import Counter
+        freq = Counter(c for l in self.lines for c in l if "\u1200" <= c <= "\u135a")
+        top = max(freq.values())
+        eth = [c for c in self.charset if "\u1200" <= c <= "\u135a"]
+        self.rare = sorted(c for c in eth if freq[c] < top * rare_share)
+        vocab = {w for l in self.lines for w in l.split() if len(w) > 1}
+        self.rare_words = {c: [] for c in self.rare}
+        for w in vocab:
+            for c in set(w):
+                if c in self.rare_words:
+                    self.rare_words[c].append(w)
+        for v in self.rare_words.values():
+            v.sort()
+
+    def sample_rare(self):
+        """A short phrase that contains at least one rare letter: real words when the
+        corpus has them, otherwise syllable strings mixing rare and common letters."""
+        c = self.rng.choice(self.rare)
+        ws = self.rare_words[c]
+        if ws and self.rng.random() < 0.7:
+            out = self.rng.choice(ws)
+            while len(out) < self.max_len - 6 and self.rng.random() < 0.6:
+                c2 = self.rng.choice(self.rare)
+                pool = self.rare_words[c2] or self.words
+                out += " " + self.rng.choice(pool)
+            return out[: self.max_len].strip()
+        common = [ch for w in self.rng.sample(self.words, 3) for ch in w]
+        n = self.rng.randint(2, 7)
+        syl = "".join(self.rng.choice(self.rare) if self.rng.random() < 0.5 else self.rng.choice(common)
+                      for _ in range(n))
+        return syl[: self.max_len]
 
     def _ok(self, s):
         if any(c not in self.charset and c != " " for c in s):
@@ -95,7 +132,9 @@ class TextSource:
 
     def sample(self):
         r = self.rng.random()
-        if r < 0.2:
+        if r < self.rare_ratio and self.rare:
+            return self.sample_rare()
+        if r < self.rare_ratio + 0.2:
             s = gen_structured(self.rng, self.words)
             if all(c in self.charset or c == " " for c in s):
                 return s[: self.max_len].strip()
@@ -239,7 +278,7 @@ def work(job):
     args = G["args"]
     rng = random.Random(args.seed * 1_000_003 + worker_id)
     if "src" not in G:  # load the corpus once per process, not per job
-        G["src"] = TextSource(args.corpus, G["charset"], args.max_len, 0)
+        G["src"] = TextSource(args.corpus, G["charset"], args.max_len, 0, args.rare_ratio)
     src = G["src"]
     src.rng = random.Random(rng.randrange(1 << 30))
     out = Path(args.out)
@@ -290,6 +329,8 @@ def main():
                     help="max characters per line; keep <= CTC time steps / 1.6 for the input width")
     ap.add_argument("--workers", type=int, default=os.cpu_count())
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--rare-ratio", type=float, default=0.12,
+                    help="share of lines built around rare Ethiopic letters")
     ap.add_argument("--min-contrast", type=float, default=70,
                     help="min gray-level spread (p95-p3) between paper and ink")
     args = ap.parse_args()
