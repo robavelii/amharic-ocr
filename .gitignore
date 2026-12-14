@@ -1,0 +1,10 @@
+data/
+out/
+runs/
+*.pdparams
+__pycache__/
+.venv/
+logs/
+output/
+third_party/
+configs/gen/
