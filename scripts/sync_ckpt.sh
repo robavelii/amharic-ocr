@@ -45,7 +45,8 @@ upload() {
 
 upload
 if [[ $EVERY -gt 0 ]]; then
-  while ! grep -q " done$" "logs/run_$RUN.log" 2>/dev/null; do
+  # until the run's log says done, or its runner is gone (failed): then one last upload
+  while ! grep -q " done$" "logs/run_$RUN.log" 2>/dev/null && pgrep -f "^bash scripts/run_$RUN.sh" >/dev/null; do
     sleep $((EVERY * 60))
     upload || echo "$(date '+%F %T') upload failed, will retry"
   done

@@ -3,8 +3,10 @@
 #   nohup bash scripts/queue.sh s1:none long:scripts/run_long.sh > logs/queue.log 2>&1 &
 #
 # Each item is <run>:<script>. "none" means the phase is already running: the queue
-# just waits for it. A phase is finished when logs/run_<run>.log ends with "done";
-# if its runner exits without that, the queue stops (don't stack phases on a failure).
+# just waits for it. A phase is finished when logs/run_<run>.log ends with "done".
+# If a runner exits without that, the queue logs "FAILED" and moves on to the next phase
+# (an idle GPU costs more than a wasted attempt; runners exit at once if their inputs are
+# missing). scripts/box_status.sh surfaces FAILED lines as alerts.
 # Every phase gets an hourly HF checkpoint sync while it runs.
 set -uo pipefail
 cd /workspace/amharic-ocr
@@ -24,11 +26,11 @@ for item in "$@"; do
   fi
   echo "$(ts) waiting for $run"
   while running "$run"; do sleep 60; done
-  if ! finished "$run"; then
-    echo "$(ts) $run ended without 'done'; stopping the queue. Last lines:"
-    tail -n 5 "logs/run_$run.log"
-    exit 1
+  if finished "$run"; then
+    echo "$(ts) $run finished"
+  else
+    echo "$(ts) $run FAILED (no 'done' in logs/run_$run.log); continuing with the next phase. Last lines:"
+    tail -n 5 "logs/run_$run.log" | sed 's/^/    /'
   fi
-  echo "$(ts) $run finished"
 done
 echo "$(ts) queue empty: nothing left to run, the GPU is idle from here"
