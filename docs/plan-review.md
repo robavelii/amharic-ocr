@@ -37,7 +37,7 @@ are what the plan gets wrong or leaves out.
      that the KV cache still fits at that cap.
 
 3. **Credit, not GPU price, is the limit right now.** The account has about **$12.70**,
-   and the box costs **$0.51 an hour** (of which $0.33 is storage), about 24 hours left.
+   and the box costs **$0.51 an hour** (storage is about $0.05 of that: $0.33 per GB-month for 100 GB, still billed while stopped), about 24 hours left.
    vast.ai destroys instance data when credit runs out. Top up before any multi-hour run,
    and pull checkpoints off the box (`scripts/box.sh pull`) after each stage.
 
