@@ -12,7 +12,7 @@ for m in "$D"/iter_epoch_*.pdparams "$D"/latest.pdparams "$D"/best_accuracy.pdpa
   [[ -f $m ]] || continue
   m="${m%.pdparams}"
   cer="$($PY scripts/eval_rec.py -c "$CFG" --model "$m" --labels "$VAL" --images . 2>/dev/null \
-        | awk '$1=="all"{gsub("%","",$3); print $3}')"
+        | awk '$1=="all"{gsub("%","",$3); print $3}' || true)"
   echo "  $(basename "$m"): native val CER ${cer:-?}%"
   [[ -n $cer ]] || continue
   if awk "BEGIN{exit !($cer < $best_cer)}"; then best="$m"; best_cer="$cer"; fi

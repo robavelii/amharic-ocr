@@ -14,7 +14,7 @@ W=$PWD; PY=$W/.venv/bin/python; R=runs/$RUN
 ts() { date '+%F %T'; }
 
 if pgrep -f "[v]llm serve" >/dev/null; then echo "vLLM is running and holds the GPU; stop it first"; exit 1; fi
-for f in out/synth_v1/train.txt out/synth_v1/val.txt data/fidel/paddle/train_wh.txt out/synth_long/train_wh.txt \
+for f in out/synth_v1/train.txt out/synth_v1/val.txt data/fidel/paddle/train_crop_wh.txt out/synth_long/train_wh.txt \
          out/synth_v1/train_rel_wh.txt logs/val_long.txt; do
   [[ -f $f ]] || { echo "missing $f: run the s1 and long phases first"; exit 1; }
 done
@@ -40,15 +40,18 @@ cp configs/gen/rec_${RUN}_s1.yml logs/
 train s1 "$HOURS_S1"
 
 $PY scripts/make_rec_config.py --model "$MODEL" --stage long --data-dir "$W" \
-  --train "$W/data/fidel/paddle/train_wh.txt" "$W/out/synth_long/train_wh.txt" "$W/out/synth_v1/train_rel_wh.txt" \
+  --train "$W/data/fidel/paddle/train_crop_wh.txt" "$W/out/synth_long/train_wh.txt" "$W/out/synth_v1/train_rel_wh.txt" \
   --ratio 1.0 1.0 1.0 --ds-width --val "$W/logs/val_long.txt" --checkpoint "$W/$R/s1/best_accuracy" \
   --save-dir "$W/$R/long" --epochs "$EPOCHS_LONG" --eval-every 3000 --out configs/gen/rec_${RUN}_long.yml
 cp configs/gen/rec_${RUN}_long.yml logs/
 train long "$HOURS_LONG"
 bash scripts/pick_best.sh "configs/gen/rec_${RUN}_long.yml" "$R/long" "logs/val_long.txt"
 
-echo "$(ts) Fidel test eval ($RUN)"
-$PY scripts/eval_rec.py -c configs/gen/rec_${RUN}_long.yml --model "$R/long/best_accuracy" \
-  --fidel data/fidel/test_labels.csv --images data/fidel/test --types typed handwritten synthetic \
-  --out "$R/eval_fidel.tsv" 2>&1 | grep -vE "^[IW][0-9]{4}|ppocr INFO|encryption"
+for imgs in data/fidel/test_crop data/fidel/test; do
+  echo "$(ts) Fidel test eval ($RUN) on $imgs"
+  out=""; [[ $imgs == data/fidel/test_crop ]] && out="--out $R/eval_fidel.tsv"
+  $PY scripts/eval_rec.py -c configs/gen/rec_${RUN}_long.yml --model "$R/long/best_accuracy" \
+    --fidel data/fidel/test_labels.csv --images "$imgs" --types typed handwritten synthetic $out 2>&1 \
+    | grep -vE "^[IW][0-9]{4}|ppocr INFO|encryption" || true
+done
 echo "$(ts) done"
