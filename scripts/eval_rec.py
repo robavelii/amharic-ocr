@@ -101,7 +101,15 @@ def main():
         for r in rows:
             per[r[2]].append(r)
         rows = [r for v in per.values() for r in v[: a.limit]]
-    rows = [r for r in rows if (Path(a.images) / r[0]).exists()]
+    def find(name):  # crops are saved as .jpg (scripts/crop_lines.py)
+        for cand in (name, str(Path(name).with_suffix(".jpg"))):
+            if (Path(a.images) / cand).exists():
+                return cand
+        return None
+    n_all = len(rows)
+    rows = [(f, t, ty) for f, t, ty in ((find(r[0]), r[1], r[2]) for r in rows) if f]
+    if len(rows) < n_all:
+        print(f"note: {n_all - len(rows)} of {n_all} lines have no image under {a.images}; skipped")
 
     model, post, charset = load(a.config, a.model)
     imgs = [(r, prep(Path(a.images) / r[0], a.max_width)) for r in rows]
