@@ -14,8 +14,8 @@ W=$PWD; PY=$W/.venv/bin/python; R=runs/$RUN
 ts() { date '+%F %T'; }
 
 if pgrep -f "[v]llm serve" >/dev/null; then echo "vLLM is running and holds the GPU; stop it first"; exit 1; fi
-for f in out/synth_v1/train.txt out/synth_v1/val.txt data/fidel/paddle/train.txt out/synth_long/train.txt \
-         out/synth_v1/train_rel.txt logs/val_long.txt; do
+for f in out/synth_v1/train.txt out/synth_v1/val.txt data/fidel/paddle/train_wh.txt out/synth_long/train_wh.txt \
+         out/synth_v1/train_rel_wh.txt logs/val_long.txt; do
   [[ -f $f ]] || { echo "missing $f: run the s1 and long phases first"; exit 1; }
 done
 mkdir -p configs/gen $R
@@ -40,11 +40,12 @@ cp configs/gen/rec_${RUN}_s1.yml logs/
 train s1 "$HOURS_S1"
 
 $PY scripts/make_rec_config.py --model "$MODEL" --stage long --data-dir "$W" \
-  --train "$W/data/fidel/paddle/train.txt" "$W/out/synth_long/train.txt" "$W/out/synth_v1/train_rel.txt" \
-  --ratio 1.0 1.0 1.0 --val "$W/logs/val_long.txt" --checkpoint "$W/$R/s1/best_accuracy" \
+  --train "$W/data/fidel/paddle/train_wh.txt" "$W/out/synth_long/train_wh.txt" "$W/out/synth_v1/train_rel_wh.txt" \
+  --ratio 1.0 1.0 1.0 --ds-width --val "$W/logs/val_long.txt" --checkpoint "$W/$R/s1/best_accuracy" \
   --save-dir "$W/$R/long" --epochs "$EPOCHS_LONG" --eval-every 3000 --out configs/gen/rec_${RUN}_long.yml
 cp configs/gen/rec_${RUN}_long.yml logs/
 train long "$HOURS_LONG"
+bash scripts/pick_best.sh "configs/gen/rec_${RUN}_long.yml" "$R/long" "logs/val_long.txt"
 
 echo "$(ts) Fidel test eval ($RUN)"
 $PY scripts/eval_rec.py -c configs/gen/rec_${RUN}_long.yml --model "$R/long/best_accuracy" \

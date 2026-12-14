@@ -45,15 +45,21 @@ fi
 if [[ "${PREP_ONLY:-0}" == 1 ]]; then echo "$(ts) prep done"; exit 0; fi
 [[ -f $FROM.pdparams ]] || { echo "missing $FROM.pdparams"; exit 1; }
 
-# 4. validation: held-out Fidel train lines + long synthetic lines
+# 4. image sizes for ds_width batching (grouped by aspect ratio; padding every line to
+#    1920 px wrecked BatchNorm statistics in the first long run)
+for f in data/fidel/paddle/train.txt $L/train.txt out/synth_v1/train_rel.txt; do
+  [[ -f ${f%.txt}_wh.txt ]] || $PY scripts/add_wh.py --data-dir . "$f"
+done
+
+# 5. validation: held-out Fidel train lines + long synthetic lines
 cat data/fidel/paddle/val.txt $L/val.txt > logs/val_$RUN.txt
 wc -l data/fidel/paddle/train.txt $L/train.txt out/synth_v1/train_rel.txt logs/val_$RUN.txt
 df -h / | tail -1
 
 mkdir -p configs/gen
 $PY scripts/make_rec_config.py --stage long --data-dir "$W" \
-  --train "$W/data/fidel/paddle/train.txt" "$W/$L/train.txt" "$W/out/synth_v1/train_rel.txt" \
-  --ratio 1.0 1.0 1.0 --val "$W/logs/val_$RUN.txt" \
+  --train "$W/data/fidel/paddle/train_wh.txt" "$W/$L/train_wh.txt" "$W/out/synth_v1/train_rel_wh.txt" \
+  --ratio 1.0 1.0 1.0 --ds-width --val "$W/logs/val_$RUN.txt" \
   --checkpoint "$W/$FROM" --save-dir "$W/runs/$RUN" --epochs "$EPOCHS" --eval-every 3000 \
   --out "configs/gen/rec_$RUN.yml"
 cp "configs/gen/rec_$RUN.yml" "logs/rec_$RUN.yml"
@@ -62,6 +68,8 @@ echo "$(ts) training $RUN"
 (cd third_party/PaddleOCR && $PY tools/train.py -c "$W/configs/gen/rec_$RUN.yml") > "logs/train_$RUN.log" 2>&1
 echo "$(ts) training finished"
 grep "best metric" "logs/train_$RUN.log" | tail -1
+echo "$(ts) picking the best checkpoint at native width"
+bash scripts/pick_best.sh "configs/gen/rec_$RUN.yml" "runs/$RUN" "logs/val_$RUN.txt"
 
 echo "$(ts) Fidel test eval"
 $PY scripts/eval_rec.py -c "configs/gen/rec_$RUN.yml" --model "runs/$RUN/best_accuracy" \
