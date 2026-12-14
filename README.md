@@ -15,6 +15,13 @@ Plan: [docs/plan.md](docs/plan.md). Review and corrections: [docs/plan-review.md
 | `scripts/instance_fonts.py` | Cuts static weight and width instances from variable Ethiopic fonts |
 | `scripts/make_rec_config.py` | Builds a rec config from stock PP-OCRv5 server rec (stages `s1` = 48x320, `long` = 48x1920) |
 | `scripts/eval_rec.py` | CER, WER and line accuracy at native aspect ratio, per Fidel type |
+| `synth/render_pages.py` | Synthetic pages (letters, forms, tables, IDs) with line boxes for detection |
+| `scripts/make_det_config.py` | Det config from stock PP-OCRv5 server det (fp32: AMP breaks DB DiceLoss) |
+| `scripts/run_s1.sh`, `run_long.sh`, `run_det.sh` | One phase each, end to end; `PREP_ONLY=1` renders data on spare CPU |
+| `scripts/queue.sh` | Chains phases so the GPU never idles; stops on a failed phase |
+| `scripts/sync_ckpt.sh` | Hourly checkpoint backup from the box to HF `robavelii/amharic-ocr` (private) |
+| `scripts/bench_amp.sh` | Throughput benchmark for precision and batch size |
+| `scripts/patch_paddleocr.sh` | Local fixes for upstream PaddleOCR bugs (NumPy 2 in det cropping) |
 
 On the box everything lives in `/workspace/amharic-ocr`. `box.sh push` syncs code only;
 it never touches `.venv`, `third_party`, `data`, `out`, `runs`, `logs` or `configs/gen`.
@@ -45,6 +52,12 @@ cd third_party/PaddleOCR && nohup ../../.venv/bin/python tools/train.py -c ../..
 
 Label paths in configs must be absolute: PaddleOCR resolves them from the working
 directory, not from `data_dir`.
+
+## Phases
+
+Queue on the box: `s1` (48x320 short lines, AMP O2, ~5.5 h) then `long` (48x1920, Fidel +
+long synthetic + short lines, ~6-7 h) then `det` (synthetic pages, 4 h budget).
+The container gets 32 effective cores: render with 8 workers while a phase trains.
 
 ## Results so far
 
