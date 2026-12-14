@@ -14,7 +14,10 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-BASE = ROOT / "third_party/PaddleOCR/configs/rec/PP-OCRv5/PP-OCRv5_server_rec.yml"
+BASES = {  # both backbones emit width/8 CTC time steps (measured), so stages are shared
+    "server": ROOT / "third_party/PaddleOCR/configs/rec/PP-OCRv5/PP-OCRv5_server_rec.yml",
+    "mobile": ROOT / "third_party/PaddleOCR/configs/rec/PP-OCRv5/PP-OCRv5_mobile_rec.yml",
+}
 
 STAGES = {
     "s1":   {"width": 320,  "max_len": 25,  "bs": 128, "epochs": 20, "lr": 5e-4},
@@ -25,12 +28,13 @@ STAGES = {
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--stage", choices=STAGES, required=True)
+    ap.add_argument("--model", choices=BASES, default="server")
     ap.add_argument("--data-dir", required=True)
     ap.add_argument("--train", nargs="+", required=True, help="label files (relative to --data-dir)")
     ap.add_argument("--ratio", nargs="+", type=float, help="sampling ratio per train label file")
     ap.add_argument("--val", required=True)
     ap.add_argument("--dict", default=str(ROOT / "dict/amharic_dict_v1.txt"))
-    ap.add_argument("--pretrained", default=str(ROOT / "data/pretrained/PP-OCRv5_server_rec_pretrained"))
+    ap.add_argument("--pretrained", help="default: data/pretrained/PP-OCRv5_<model>_rec_pretrained")
     ap.add_argument("--checkpoint", help="resume/continue from this model (no .pdparams suffix)")
     ap.add_argument("--save-dir", required=True)
     ap.add_argument("--epochs", type=int)
@@ -47,10 +51,13 @@ def main():
     if a.bs:
         st["bs"] = a.bs
 
-    c = yaml.safe_load(BASE.read_text())
+    if not a.pretrained:
+        a.pretrained = str(ROOT / f"data/pretrained/PP-OCRv5_{a.model}_rec_pretrained")
+    c = yaml.safe_load(BASES[a.model].read_text())
     g = c["Global"]
     g.update({
-        "model_name": f"amharic_server_rec_{a.stage}",
+        "model_name": f"amharic_{a.model}_rec_{a.stage}",
+        "save_epoch_step": 1,
         "epoch_num": st["epochs"],
         "save_model_dir": a.save_dir,
         "eval_batch_step": [0, a.eval_every],
@@ -70,6 +77,7 @@ def main():
     if a.checkpoint:  # continue training from earlier stage weights (fresh optimizer)
         g["pretrained_model"] = a.checkpoint
     c["Optimizer"]["lr"]["learning_rate"] = st["lr"]
+    c["Optimizer"]["lr"]["warmup_epoch"] = 1  # mobile ships with 5, longer than our whole run
 
     for h in c["Architecture"]["Head"]["head_list"]:
         if "NRTRHead" in h:
