@@ -26,11 +26,17 @@ upload() {
   local stage; stage="$(mktemp -d)"
   local d="runs/$RUN"
   [[ -d $d ]] || { echo "no $d yet"; return 0; }
-  for f in best_accuracy.pdparams best_accuracy.states latest.pdparams latest.states config.yml eval_fidel.tsv; do
-    [[ -f $d/$f ]] && ln -s "$PWD/$d/$f" "$stage/$f"
-  done
-  if [[ $OPT -eq 1 ]]; then for f in best_accuracy.pdopt latest.pdopt; do [[ -f $d/$f ]] && ln -s "$PWD/$d/$f" "$stage/$f"; done; fi
-  for f in "logs/train_$RUN.log" "logs/run_$RUN.log" "logs/rec_$RUN.yml"; do [[ -f $f ]] && ln -s "$PWD/$f" "$stage/$(basename "$f")"; done
+  # top-level files plus one level of sub-runs (e.g. runs/mobile/s1), keeping their paths
+  while IFS= read -r f; do
+    rel="${f#$d/}"
+    case "$(basename "$f")" in
+      best_accuracy.pdopt|latest.pdopt) [[ $OPT -eq 1 ]] || continue ;;
+    esac
+    mkdir -p "$stage/$(dirname "$rel")"
+    ln -s "$PWD/$f" "$stage/$rel"
+  done < <(find "$d" -maxdepth 2 -type f \( -name 'best_accuracy.*' -o -name 'latest.*' \
+             -o -name config.yml -o -name 'eval_*.tsv' \) 2>/dev/null)
+  for f in logs/train_"$RUN"*.log "logs/run_$RUN.log" logs/rec_"$RUN"*.yml "logs/$RUN.yml"; do [[ -f $f ]] && ln -s "$PWD/$f" "$stage/$(basename "$f")"; done
   $HF upload "$REPO" "$stage" "runs/$RUN" --repo-type model --private \
     --commit-message "$RUN checkpoint $(date -u '+%F %H:%M UTC')" >/dev/null
   rm -rf "$stage"
