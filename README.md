@@ -73,6 +73,18 @@ Fidel test, 15 Dec 2026, server model after `long` (lines cropped to their ink; 
 Fidel images in brackets): typed 3.10% (3.46%), synthetic 1.94%, handwritten 16.34%
 (24.4%). Plan targets: typed under 3%, handwritten under 15%.
 
+Real scanned pages, 15 Dec 2026: the 1995 FDRE Constitution as printed in the Federal
+Negarit Gazeta (144 dpi, Amharic and English columns; `scripts/constitution_set.py`, test set
+in the private HF repo under `testsets/constitution_1995`). 37 pages, 1,782 Amharic lines.
+Labels come from Wikisource's typed text, corrected to what the print shows (it spells መሰረት,
+writes 101 as ፩፻፩, has its own typos); 53 lines were checked or fixed by eye
+(`labels/constitution_overrides.tsv`). Full pipeline (deskew, detect, keep Ethiopic lines,
+read): server model **2.27% CER**, 58.5% of lines exact; mobile (mid-training) 4.46%.
+Detection found essentially every line: 2.2% of the text falls between matched lines, almost
+all of it lines dropped on purpose (crops that took in the English column).
+"Loose" CER ignores spaces next to Ethiopic punctuation and treats ፥/፣ as one (they can't be
+told apart at 144 dpi).
+
 Fidel data problems found: 1,229 training lines and 591 test lines have a full
 sentence as their label but show nothing, or only the page's ruled line. Before cleaning,
 they made up most of the worst typed errors (each counts its whole label as missed).
