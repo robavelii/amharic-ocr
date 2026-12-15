@@ -59,11 +59,25 @@ Queue on the box: `s1` (48x320 short lines, AMP O2, ~5.5 h) then `long` (48x1920
 long synthetic + short lines, ~6-7 h) then `det` (synthetic pages, 4 h budget) then
 `mobile` (PP-OCRv5 mobile rec, short then long lines, 2 h + 3 h budgets) then `v6m`
 (PP-OCRv6 medium rec, same recipe) then `trocr` (TrOCR-base challenger with a character vocabulary,
-short lines only, 4 h budget, then a like-for-like short-line comparison of every model). Status from your laptop: `scripts/status.sh`; without it, the box publishes the same
+short lines only, 4 h budget, then a like-for-like short-line comparison of every model) then
+`long2` (server model continued from `long` at half the learning rate, Fidel handwriting sampled
+3x, 5 epochs / 6 h budget; ends with before/after Fidel scores and the most frequent character
+confusions from `scripts/confusions.py`) then `export` (CPU only: Paddle inference + ONNX for det
+and each rec model under `export/`, each checked with `scripts/check_export.py`). Status from your laptop: `scripts/status.sh`; without it, the box publishes the same
 status every 30 min to `STATUS.txt` in the private HF repo (`scripts/heartbeat.sh`).
 The container gets 32 effective cores: render with 8 workers while a phase trains.
 
 ## Results so far
+
+Fidel test, 15 Dec 2026, server model after `long` (lines cropped to their ink; raw
+Fidel images in brackets): typed 3.10% (3.46%), synthetic 1.94%, handwritten 16.34%
+(24.4%). Plan targets: typed under 3%, handwritten under 15%.
+
+Fidel data problems found: 1,229 training lines and 591 test lines have a full
+sentence as their label but show nothing, or only the page's ruled line. Before cleaning,
+they made up most of the worst typed errors (each counts its whole label as missed).
+`scripts/crop_lines.py clean` drops them; the test images are moved to
+`data/fidel/test_crop_broken/` rather than deleted.
 
 Smoke run, 14 Dec 2026: PP-OCRv5 server rec, 58k synthetic short lines, 4 epochs,
 about 8 minutes on the L40.
