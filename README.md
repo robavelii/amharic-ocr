@@ -61,8 +61,9 @@ long synthetic + short lines, ~6-7 h) then `det` (synthetic pages, 4 h budget) t
 (PP-OCRv6 medium rec, same recipe) then `trocr` (TrOCR-base challenger with a character vocabulary,
 short lines only, 4 h budget, then a like-for-like short-line comparison of every model) then
 `long2` (server model continued from `long` at half the learning rate, Fidel handwriting sampled
-3x, 5 epochs / 6 h budget; ends with before/after Fidel scores and the most frequent character
-confusions from `scripts/confusions.py`) then `export` (CPU only: Paddle inference + ONNX for det
+3x, plus the 21,650 proclamation training lines once, 5 epochs / 6 h budget; ends with
+before/after Fidel and proclamation test scores and the most frequent character confusions
+from `scripts/confusions.py`) then `export` (CPU only: Paddle inference + ONNX for det
 and each rec model under `export/`, each checked with `scripts/check_export.py`). Status from your laptop: `scripts/status.sh`; without it, the box publishes the same
 status every 30 min to `STATUS.txt` in the private HF repo (`scripts/heartbeat.sh`).
 The container gets 32 effective cores: render with 8 workers while a phase trains.

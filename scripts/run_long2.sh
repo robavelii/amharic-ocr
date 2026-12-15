@@ -2,8 +2,10 @@
 # Runs ON the box: continue the long-stage server model, aimed at the plan's v1 targets
 # (Fidel typed under 3% CER, handwritten under 15%). Handwriting is the weakest type, so
 # its lines are sampled 3x per epoch (the list appears three times); long synthetic lines
-# are halved. Half the long stage's learning rate. Ends with before/after Fidel test scores
-# and the most frequent character confusions (the plan's error review).
+# are halved. Lines from born-digital federal proclamations (real gazette layout and fonts,
+# scripts/pdf_lines.py) are added once if present. Half the long stage's learning rate.
+# Ends with before/after Fidel and proclamation test scores and the most frequent character
+# confusions (the plan's error review).
 #   nohup bash scripts/run_long2.sh > logs/run_long2.log 2>&1 &
 # Env: EPOCHS (5), MAX_HOURS (6, hard budget), LR (1e-4), BS (32; halved on GPU OOM),
 #      FROM (runs/long/best_accuracy), RUN (long2)
@@ -31,12 +33,23 @@ Path("data/fidel/paddle/train_crop_hand_wh.txt").write_text("".join(hand), encod
 print(f"handwritten lines: {len(hand)}")
 EOF
 
+# proclamation lines (optional: training goes ahead without them)
+P=data/real/proclamations
+EXTRA=(); EXTRA_RATIO=()
+if [[ -s $P/train/lines.txt ]] && $PY scripts/add_wh.py --data-dir "$W" $P/train/lines.txt && [[ -s $P/train/lines_wh.txt ]]; then
+  EXTRA=("$W/$P/train/lines_wh.txt"); EXTRA_RATIO=(1.0)
+  echo "$(ts) proclamation lines: $(wc -l < $P/train/lines_wh.txt)"
+else
+  echo "$(ts) no proclamation lines; training without them"
+fi
+
 make_config() {
-  # Fidel all types x1 + handwritten x2 more = handwriting x3; long synthetic x0.5; short x0.5
+  # Fidel all types x1 + handwritten x2 more = handwriting x3; long synthetic x0.5; short x0.5;
+  # proclamations x1
   $PY scripts/make_rec_config.py --stage long --data-dir "$W" \
     --train "$W/$F/train_crop_wh.txt" "$W/$F/train_crop_hand_wh.txt" "$W/$F/train_crop_hand_wh.txt" \
-            "$W/out/synth_long/train_wh.txt" "$W/out/synth_v1/train_rel_wh.txt" \
-    --ratio 1.0 1.0 1.0 0.5 0.5 --ds-width --val "$W/logs/val_long.txt" --bs "$1" --lr "$LR" \
+            "$W/out/synth_long/train_wh.txt" "$W/out/synth_v1/train_rel_wh.txt" "${EXTRA[@]}" \
+    --ratio 1.0 1.0 1.0 0.5 0.5 "${EXTRA_RATIO[@]}" --ds-width --val "$W/logs/val_long.txt" --bs "$1" --lr "$LR" \
     --checkpoint "$W/$FROM" --save-dir "$W/runs/$RUN" --epochs "$EPOCHS" --eval-every 3000 \
     --out "configs/gen/rec_$RUN.yml"
   cp "configs/gen/rec_$RUN.yml" "logs/rec_$RUN.yml"
@@ -78,6 +91,15 @@ for mc in "$FROM:configs/gen/rec_long.yml:runs/long/eval_fidel_clean.tsv" \
       | grep -vE "^[IW][0-9]{4}|ppocr INFO|encryption" || true
   done
 done
+
+if [[ -s $P/test/lines.txt ]]; then
+  for mc in "$FROM:configs/gen/rec_long.yml" "runs/$RUN/best_accuracy:configs/gen/rec_$RUN.yml"; do
+    IFS=: read -r m cfg <<< "$mc"
+    echo "$(ts) proclamation test: $m"
+    $PY scripts/eval_rec.py -c "$cfg" --model "$m" --labels $P/test/lines.txt --images . 2>&1 \
+      | grep -vE "^[IW][0-9]{4}|ppocr INFO|encryption" || true
+  done
+fi
 
 echo "$(ts) error review ($RUN, cropped test)"
 for t in handwritten typed; do
