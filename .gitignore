@@ -12,3 +12,4 @@ configs/gen/
 .venv-export/
 export/
 data_samples/
+.venv-tools/

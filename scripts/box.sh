@@ -23,7 +23,7 @@ SSH=(ssh -i "$SSH_KEY" -p "$PORT" -o StrictHostKeyChecking=accept-new -o ServerA
 
 case "${1:-}" in
   ssh)  shift; if [[ $# -gt 0 ]]; then "${SSH[@]}" -o BatchMode=yes "$USER_HOST" "$@"; else exec "${SSH[@]}" "$USER_HOST"; fi ;;
-  push) rsync -az --delete --exclude .git --exclude .venv/ --exclude .venv-trocr/ --exclude .venv-export/ --exclude export/ --exclude third_party/ --exclude data/ --exclude out/ --exclude runs/ --exclude logs/ --exclude output/ --exclude configs/gen/ \
+  push) rsync -az --delete --exclude .git --exclude .venv/ --exclude .venv-trocr/ --exclude .venv-export/ --exclude .venv-tools/ --exclude export/ --exclude third_party/ --exclude data/ --exclude out/ --exclude runs/ --exclude logs/ --exclude output/ --exclude configs/gen/ \
           -e "ssh -i $SSH_KEY -p $PORT -o LogLevel=ERROR" ./ "$USER_HOST:$REMOTE_DIR/" && echo "pushed to $REMOTE_DIR" ;;
   up)   rsync -az --info=progress2 -e "ssh -i $SSH_KEY -p $PORT -o LogLevel=ERROR" "$2" "$USER_HOST:$3" ;;
   pull) rsync -az --info=progress2 -e "ssh -i $SSH_KEY -p $PORT -o LogLevel=ERROR" "$USER_HOST:$2" "$3" ;;
