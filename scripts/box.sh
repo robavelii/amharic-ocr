@@ -4,6 +4,7 @@
 #   scripts/box.sh ssh [cmd...]   shell (or one command) on the box
 #   scripts/box.sh push           rsync this repo to /workspace/amharic-ocr (code only)
 #   scripts/box.sh pull <remote> <local>   copy results back (checkpoints, logs)
+#   scripts/box.sh up <local> <remote>     copy data to the box (rsync, skips files already there)
 #   scripts/box.sh gpu            nvidia-smi summary + whether vLLM is holding the GPU
 #
 # Instance id comes from ~/.vast-tagger/instance_id (override with INSTANCE_ID).
@@ -24,6 +25,7 @@ case "${1:-}" in
   ssh)  shift; if [[ $# -gt 0 ]]; then "${SSH[@]}" -o BatchMode=yes "$USER_HOST" "$@"; else exec "${SSH[@]}" "$USER_HOST"; fi ;;
   push) rsync -az --delete --exclude .git --exclude .venv/ --exclude .venv-trocr/ --exclude .venv-export/ --exclude export/ --exclude third_party/ --exclude data/ --exclude out/ --exclude runs/ --exclude logs/ --exclude output/ --exclude configs/gen/ \
           -e "ssh -i $SSH_KEY -p $PORT -o LogLevel=ERROR" ./ "$USER_HOST:$REMOTE_DIR/" && echo "pushed to $REMOTE_DIR" ;;
+  up)   rsync -az --info=progress2 -e "ssh -i $SSH_KEY -p $PORT -o LogLevel=ERROR" "$2" "$USER_HOST:$3" ;;
   pull) rsync -az --info=progress2 -e "ssh -i $SSH_KEY -p $PORT -o LogLevel=ERROR" "$USER_HOST:$2" "$3" ;;
   gpu)  "${SSH[@]}" -o BatchMode=yes "$USER_HOST" \
           'nvidia-smi --query-gpu=name,memory.used,memory.total,utilization.gpu --format=csv,noheader; pgrep -fa "vllm serve" | cut -c1-120 || echo "vLLM: not running"' ;;
