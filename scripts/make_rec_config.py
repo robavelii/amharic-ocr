@@ -42,6 +42,7 @@ def main():
     ap.add_argument("--save-dir", required=True)
     ap.add_argument("--epochs", type=int)
     ap.add_argument("--bs", type=int)
+    ap.add_argument("--lr", type=float, help="peak learning rate (default: the stage's)")
     ap.add_argument("--eval-every", type=int, default=2000)
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--amp", default="O2", choices=["off", "O1", "O2"],
@@ -56,6 +57,8 @@ def main():
         st["epochs"] = a.epochs
     if a.bs:
         st["bs"] = a.bs
+    if a.lr:
+        st["lr"] = a.lr
 
     if not a.pretrained:
         a.pretrained = str(ROOT / f"data/pretrained/{PRETRAINED[a.model]}_pretrained")
