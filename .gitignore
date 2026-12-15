@@ -9,3 +9,5 @@ output/
 third_party/
 configs/gen/
 .venv-trocr/
+.venv-export/
+export/
