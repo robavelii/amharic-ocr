@@ -85,6 +85,20 @@ all of it lines dropped on purpose (crops that took in the English column).
 "Loose" CER ignores spaces next to Ethiopic punctuation and treats ፥/፣ as one (they can't be
 told apart at 144 dpi).
 
+Born-digital federal proclamations, 15 Dec 2026: the PDFs listed on fjli.gov.et's National
+Laws Center (`scripts/fetch_proclamations.py`, then `scripts/pdf_lines.py`). Pages are
+rendered at 200 dpi and the labels come from the PDF's own text layer, so they are exact; these
+are rendered pages, not scans. Of 307 distinct PDFs, 220 have their Amharic in legacy
+non-Unicode fonts (VG2000 and others, about 1,550 pages; unusable until a font-to-Unicode
+table exists) and 16 have a broken Unicode map that shifts the ለ, ደ and ፈ rows one code point
+(ለ->ሇ); both kinds are skipped. Lines that overlap rejected text (English, legacy-font
+masthead numbers) are dropped. The split is by law: 10 laws, 149 pages and 4,989 lines for test
+(private HF repo, `testsets/proclamations`, with all 333 downloaded PDFs) and 83 laws and
+21,650 lines for training (`data/proclamations_train_lines.tar`). Line crops: server model
+**1.29% CER** (1.07% loose), 81.5% of lines exact; mobile (mid-training) 1.73% (1.25%).
+The remaining errors are real misreads, mostly bold headings (የ read as ፻). Loose CER also
+treats `:-`, `፡-` and `፦` as one, since the print draws them alike.
+
 Fidel data problems found: 1,229 training lines and 591 test lines have a full
 sentence as their label but show nothing, or only the page's ruled line. Before cleaning,
 they made up most of the worst typed errors (each counts its whole label as missed).
