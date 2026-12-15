@@ -3,7 +3,8 @@
 # (Fidel typed under 3% CER, handwritten under 15%). Handwriting is the weakest type, so
 # its lines are sampled 3x per epoch (the list appears three times); long synthetic lines
 # are halved. Lines from born-digital federal proclamations (real gazette layout and fonts,
-# scripts/pdf_lines.py) are added once if present. Half the long stage's learning rate.
+# scripts/pdf_lines.py; Unicode and glyph-recovered sets) are added once if present. Half the
+# long stage's learning rate.
 # Ends with before/after Fidel and proclamation test scores and the most frequent character
 # confusions (the plan's error review).
 #   nohup bash scripts/run_long2.sh > logs/run_long2.log 2>&1 &
@@ -33,19 +34,22 @@ Path("data/fidel/paddle/train_crop_hand_wh.txt").write_text("".join(hand), encod
 print(f"handwritten lines: {len(hand)}")
 EOF
 
-# proclamation lines (optional: training goes ahead without them)
-P=data/real/proclamations
+# proclamation lines (optional: training goes ahead without them): Unicode text layers, and
+# those recovered by glyph shape (scripts/glyph_map.py, pdf_lines.py --mode legacy)
+SETS=(data/real/proclamations data/real/proclamations_vg)
 EXTRA=(); EXTRA_RATIO=()
-if [[ -s $P/train/lines.txt ]] && $PY scripts/add_wh.py --data-dir "$W" $P/train/lines.txt && [[ -s $P/train/lines_wh.txt ]]; then
-  EXTRA=("$W/$P/train/lines_wh.txt"); EXTRA_RATIO=(1.0)
-  echo "$(ts) proclamation lines: $(wc -l < $P/train/lines_wh.txt)"
-else
-  echo "$(ts) no proclamation lines; training without them"
-fi
+for P in "${SETS[@]}"; do
+  if [[ -s $P/train/lines.txt ]] && $PY scripts/add_wh.py --data-dir "$W" $P/train/lines.txt && [[ -s $P/train/lines_wh.txt ]]; then
+    EXTRA+=("$W/$P/train/lines_wh.txt"); EXTRA_RATIO+=(1.0)
+    echo "$(ts) $P lines: $(wc -l < $P/train/lines_wh.txt)"
+  else
+    echo "$(ts) no $P lines; training without them"
+  fi
+done
 
 make_config() {
   # Fidel all types x1 + handwritten x2 more = handwriting x3; long synthetic x0.5; short x0.5;
-  # proclamations x1
+  # each proclamation set x1
   $PY scripts/make_rec_config.py --stage long --data-dir "$W" \
     --train "$W/$F/train_crop_wh.txt" "$W/$F/train_crop_hand_wh.txt" "$W/$F/train_crop_hand_wh.txt" \
             "$W/out/synth_long/train_wh.txt" "$W/out/synth_v1/train_rel_wh.txt" "${EXTRA[@]}" \
@@ -92,14 +96,15 @@ for mc in "$FROM:configs/gen/rec_long.yml:runs/long/eval_fidel_clean.tsv" \
   done
 done
 
-if [[ -s $P/test/lines.txt ]]; then
+for P in "${SETS[@]}"; do
+  [[ -s $P/test/lines.txt ]] || continue
   for mc in "$FROM:configs/gen/rec_long.yml" "runs/$RUN/best_accuracy:configs/gen/rec_$RUN.yml"; do
     IFS=: read -r m cfg <<< "$mc"
-    echo "$(ts) proclamation test: $m"
+    echo "$(ts) $P test: $m"
     $PY scripts/eval_rec.py -c "$cfg" --model "$m" --labels $P/test/lines.txt --images . 2>&1 \
       | grep -vE "^[IW][0-9]{4}|ppocr INFO|encryption" || true
   done
-fi
+done
 
 echo "$(ts) error review ($RUN, cropped test)"
 for t in handwritten typed; do
