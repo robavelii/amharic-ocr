@@ -36,6 +36,16 @@ def _load_config_any_name(path):
 utility.load_config = _load_config_any_name
 
 
+PUNCT = set("።፣፤፥፦፧፡.,")
+
+
+def loose(t):
+    """Spaces next to punctuation dropped, ፥->፣, marker dots unified (see constitution_set.py)."""
+    t = t.strip().replace("፥", "፣").replace("•", ".").replace("·", ".")
+    return "".join(c for i, c in enumerate(t)
+                   if not (c == " " and ((i and t[i - 1] in PUNCT) or (i + 1 < len(t) and t[i + 1] in PUNCT))))
+
+
 def make_args(a, **kw):
     args = utility.init_args().parse_args([])
     args.use_gpu = False
@@ -62,11 +72,12 @@ def rec(a):
     res, _ = r(imgs)
     dt = time.time() - t0
     errs = sum(Levenshtein.distance(t, p[0]) for t, p in zip(truths, res))
+    lerrs = sum(Levenshtein.distance(loose(t), loose(p[0])) for t, p in zip(truths, res))
     chars = sum(len(t) for t in truths)
     exact = sum(t == p[0] for t, p in zip(truths, res))
     for t, p in list(zip(truths, res))[: a.show]:
         print(f"  truth: {t[:70]}\n  read:  {p[0][:70]}  ({p[1]:.2f})")
-    print(f"{path}: {len(imgs)} lines, CER {errs / max(1, chars):.2%}, line acc {exact / max(1, len(imgs)):.1%}, "
+    print(f"{path}: {len(imgs)} lines, CER {errs / max(1, chars):.2%} (loose {lerrs / max(1, chars):.2%}), line acc {exact / max(1, len(imgs)):.1%}, "
           f"{1000 * dt / max(1, len(imgs)):.0f} ms/line on {a.threads} CPU threads")
 
 
