@@ -40,8 +40,8 @@ PUNCT = set("።፣፤፥፦፧፡.,")
 
 
 def loose(t):
-    """Spaces next to punctuation dropped, ፥->፣, marker dots unified (see constitution_set.py)."""
-    t = t.strip().replace("፥", "፣").replace("•", ".").replace("·", ".")
+    """Spaces next to punctuation dropped, ፡፡->።, :- and ፡- -> ፦, ፥->፣, marker dots unified (see constitution_set.py)."""
+    t = t.strip().replace("፡፡", "።").replace(":-", "፦").replace("፡-", "፦").replace("፥", "፣").replace("•", ".").replace("·", ".")
     return "".join(c for i, c in enumerate(t)
                    if not (c == " " and ((i and t[i - 1] in PUNCT) or (i + 1 < len(t) and t[i + 1] in PUNCT))))
 
@@ -63,11 +63,11 @@ def rec(a):
     r = TextRecognizer(make_args(a, rec_model_dir=path, rec_char_dict_path=os.path.join(W, a.dict),
                                  use_space_char=True, rec_batch_num=8, rec_image_shape="3, 48, 320"))
     items = [l.rstrip("\n").split("\t") for l in open(a.labels, encoding="utf-8") if l.strip()]
-    imgs, truths = [], []
+    imgs, truths, paths = [], [], []
     for it in items:
         im = cv2.imread(os.path.join(W, it[0]))
         if im is not None:
-            imgs.append(im); truths.append(it[1])
+            imgs.append(im); truths.append(it[1]); paths.append(it[0])
     t0 = time.time()
     res, _ = r(imgs)
     dt = time.time() - t0
@@ -75,6 +75,12 @@ def rec(a):
     lerrs = sum(Levenshtein.distance(loose(t), loose(p[0])) for t, p in zip(truths, res))
     chars = sum(len(t) for t in truths)
     exact = sum(t == p[0] for t, p in zip(truths, res))
+    if a.worst:
+        rows = sorted(((Levenshtein.distance(loose(t), loose(p[0])) / max(1, len(t)), path_, t, p[0])
+                       for path_, t, p in zip(paths, truths, res)), reverse=True)
+        with open(a.worst, "w", encoding="utf-8") as f:
+            for e, path, t, pr in rows:
+                f.write(f"{e:.3f}\t{path}\t{t}\t{pr}\n")
     for t, p in list(zip(truths, res))[: a.show]:
         print(f"  truth: {t[:70]}\n  read:  {p[0][:70]}  ({p[1]:.2f})")
     print(f"{path}: {len(imgs)} lines, CER {errs / max(1, chars):.2%} (loose {lerrs / max(1, chars):.2%}), line acc {exact / max(1, len(imgs)):.1%}, "
@@ -127,6 +133,7 @@ def main():
     ap.add_argument("--n", type=int, default=30)
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--show", type=int, default=0, help="rec: print this many predictions")
+    ap.add_argument("--worst", help="rec: write every line, worst first (cer, image, truth, read)")
     a = ap.parse_args()
     rec(a) if a.kind == "rec" else det(a)
 
