@@ -11,3 +11,4 @@ configs/gen/
 .venv-trocr/
 .venv-export/
 export/
+data_samples/
