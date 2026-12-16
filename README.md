@@ -92,6 +92,33 @@ is the best model so far. Mobile and server models get the same treatment next
 (`run_mobile_scan.sh`, `run_server_scan.sh`); after them, `run_v6m_scan2.sh` continues
 `v6m_scan` at a lower learning rate.
 
+All models, 15-16 Dec 2026. `long` and `long2` are PP-OCRv5 server, `mobile` is PP-OCRv5
+mobile, `v6m` is PP-OCRv6 medium; `long2` continues `long` with Fidel handwriting sampled 3x
+plus the clean proclamation lines. Each model is scored as the checkpoint `scripts/pick_best.sh`
+chose (lowest native-width val CER). The table gives CER on line crops, with the raw Fidel
+images for typed lines in brackets:
+
+| Model | Val CER | Fidel typed | Fidel handwritten | Fidel synthetic | Proclamations | Proclamations, VG |
+| --- | --- | --- | --- | --- | --- | --- |
+| `long` | n/a | 2.85% (3.46%) | 16.10% | 0.14% | 1.01% | 2.38% |
+| `long2` | 4.05% | 2.98% (3.60%) | 14.49% | 0.19% | 0.15% | 0.26% |
+| `mobile` | 6.35% | 2.95% (3.62%) | 20.08% | 0.23% | n/a | n/a |
+| `v6m` | 4.98% | 2.85% (3.45%) | 14.85% | 0.17% | 1.02% | 1.58% |
+| **`v6m_scan`** | **4.49%** | **2.82% (3.40%)** | **12.72%** | 0.17% | **0.10%** | 0.39% |
+
+`long2` gained on handwriting and proclamations, but line accuracy on Fidel typed fell from
+85.8% to 78.2%. On the constitution scans the exported ONNX models scored `long2` 2.85%,
+`v6m` 2.56% and `mobile` 4.79%, against 2.51% for `long` (scored earlier, from its
+checkpoint). Training on clean rendered proclamation lines did not carry over to real scans;
+the scan-style damage in `v6m_scan` is the fix for that.
+
+Exports (`scripts/run_export.sh`, checked on 300 lines with 8 CPU threads): the ONNX models are
+the fast path, at 39 ms/line for server, 21 ms/line for mobile and 63 ms/line for v6m.
+Paddle inference takes 640-1,060 ms/line on the same lines.
+Detection finds 92.2% of lines on 30 synthetic pages (precision 98.4%), at 7.15 s/page.
+TrOCR-base (`trocr`) lost badly on short lines: 10.05% CER on synthetic against about 0.7%
+for the Paddle models, and 43% on Fidel against about 8%.
+
 Fidel test, 15 Dec 2026, server model after `long` (lines cropped to their ink; raw
 Fidel images in brackets): typed 3.10% (3.46%), synthetic 1.94%, handwritten 16.34%
 (24.4%). Plan targets: typed under 3%, handwritten under 15%.
