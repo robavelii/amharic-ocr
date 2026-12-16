@@ -7,7 +7,8 @@
 set -uo pipefail
 cd /workspace/amharic-ocr
 ts() { date '+%F %T'; }
-for r in ${RUNS:-v6m_scan}; do
+for r in ${RUNS:-v6m_scan v6m_scan2 mobile_scan server_scan}; do
+  [[ -d runs/$r ]] || continue
   echo "$(ts) final backup of $r"; bash scripts/sync_ckpt.sh "$r" 2>&1 | tail -n 1
 done
 { echo "stopping the box at $(date -u '+%F %H:%M UTC')"; bash scripts/box_status.sh; } > logs/STATUS.txt 2>&1
