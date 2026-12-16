@@ -70,6 +70,28 @@ The container gets 32 effective cores: render with 8 workers while a phase train
 
 ## Results so far
 
+Scan-style training, 16 Dec 2026: `v6m_scan` continues `v6m` (PP-OCRv6 medium) for 5 epochs
+(~2 h 54 m on the L40) on both proclamation training sets, with `paddle_ext/scan_degrade.py`
+applied to 80% of proclamation lines: skew, ink erosion or bleed, downscaling to 16-36 px,
+blur, binarisation or grey paper with faded ink, noise and JPEG. The rendered proclamation pages
+are clean, and this is meant to make them look like real scans.
+`scripts/run_long2.sh` scores the starting model and the new one on the same test sets
+(checkpoints, line crops):
+
+| Test (CER) | Lines | `v6m` | `v6m_scan` |
+| --- | --- | --- | --- |
+| **Constitution 1995 (real scans)** | 1,782 | 2.51% | **2.30%** |
+| Proclamations | 4,989 | 1.02% | **0.10%** |
+| Proclamations, VG fonts | 1,110 | 1.58% | **0.39%** |
+| Fidel typed (cropped) | 5,890 | 2.85% | **2.82%** |
+| Fidel handwritten (cropped) | 6,005 | 14.85% | **12.72%** |
+
+Line accuracy on the constitution went from 55.2% to 59.9%. Native-width val CER fell from
+4.98% to 4.49% and was still falling at the last epoch. `v6m_scan` meets both plan targets and
+is the best model so far. Mobile and server models get the same treatment next
+(`run_mobile_scan.sh`, `run_server_scan.sh`); after them, `run_v6m_scan2.sh` continues
+`v6m_scan` at a lower learning rate.
+
 Fidel test, 15 Dec 2026, server model after `long` (lines cropped to their ink; raw
 Fidel images in brackets): typed 3.10% (3.46%), synthetic 1.94%, handwritten 16.34%
 (24.4%). Plan targets: typed under 3%, handwritten under 15%.
