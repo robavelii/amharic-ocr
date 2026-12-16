@@ -8,18 +8,25 @@
 # Ends with before/after Fidel and proclamation test scores and the most frequent character
 # confusions (the plan's error review).
 #   nohup bash scripts/run_long2.sh > logs/run_long2.log 2>&1 &
+# Also scores the constitution scan lines (data/real/constitution) before and after.
 # Env: EPOCHS (5), MAX_HOURS (6, hard budget), LR (1e-4), BS (32; halved on GPU OOM),
-#      FROM (runs/long/best_accuracy), RUN (long2)
+#      FROM (runs/long/best_accuracy), FROM_CFG (its config, configs/gen/rec_long.yml),
+#      MODEL (server; must match FROM), RUN (long2),
+#      SCAN (0; probability of scan-style damage on proclamation lines, paddle_ext/scan_degrade.py)
 set -euo pipefail
 cd /workspace/amharic-ocr
 EPOCHS="${EPOCHS:-5}"; MAX_HOURS="${MAX_HOURS:-6}"; LR="${LR:-1e-4}"; BS="${BS:-32}"
 FROM="${FROM:-runs/long/best_accuracy}"; RUN="${RUN:-long2}"
+FROM_CFG="${FROM_CFG:-configs/gen/rec_long.yml}"; MODEL="${MODEL:-server}"; SCAN="${SCAN:-0}"
 W=$PWD; PY=$W/.venv/bin/python; F=data/fidel/paddle
 ts() { date '+%F %T'; }
 
+if [[ $SCAN != 0 ]] && ! grep -q ScanDegrade third_party/PaddleOCR/ppocr/data/imaug/__init__.py; then
+  echo "SCAN=$SCAN but PaddleOCR lacks ScanDegrade: run scripts/patch_paddleocr.sh"; exit 1
+fi
 if pgrep -f "[v]llm serve" >/dev/null; then echo "vLLM is running and holds the GPU; stop it first"; exit 1; fi
 for f in "$FROM.pdparams" $F/train_crop_wh.txt out/synth_long/train_wh.txt out/synth_v1/train_rel_wh.txt \
-         logs/val_long.txt configs/gen/rec_long.yml; do
+         logs/val_long.txt "$FROM_CFG"; do
   [[ -f $f ]] || { echo "missing $f: run the long phase first"; exit 1; }
 done
 
@@ -50,7 +57,7 @@ done
 make_config() {
   # Fidel all types x1 + handwritten x2 more = handwriting x3; long synthetic x0.5; short x0.5;
   # each proclamation set x1
-  $PY scripts/make_rec_config.py --stage long --data-dir "$W" \
+  $PY scripts/make_rec_config.py --model "$MODEL" --stage long --data-dir "$W" --scan-degrade "$SCAN" \
     --train "$W/$F/train_crop_wh.txt" "$W/$F/train_crop_hand_wh.txt" "$W/$F/train_crop_hand_wh.txt" \
             "$W/out/synth_long/train_wh.txt" "$W/out/synth_v1/train_rel_wh.txt" "${EXTRA[@]}" \
     --ratio 1.0 1.0 1.0 0.5 0.5 "${EXTRA_RATIO[@]}" --ds-width --val "$W/logs/val_long.txt" --bs "$1" --lr "$LR" \
@@ -61,9 +68,13 @@ make_config() {
 train() {
   echo "$(ts) training $RUN (batch $BS, lr $LR, budget ${MAX_HOURS}h)"
   set +e
+  # per-epoch optimizer states are 2x the weights and only latest.pdopt is ever resumed from;
+  # drop them as they appear (the box's disk is nearly full)
+  ( while sleep 120; do rm -f "runs/$RUN"/iter_epoch_*.pdopt; done ) & pruner=$!
   (cd third_party/PaddleOCR && timeout "${MAX_HOURS}h" $PY tools/train.py -c "$W/configs/gen/rec_$RUN.yml") \
     > "logs/train_$RUN.log" 2>&1
   rc=$?
+  kill $pruner 2>/dev/null; rm -f "runs/$RUN"/iter_epoch_*.pdopt
   set -e
 }
 
@@ -84,7 +95,7 @@ echo "$(ts) picking the best checkpoint at native width"
 bash scripts/pick_best.sh "configs/gen/rec_$RUN.yml" "runs/$RUN" "logs/val_long.txt"
 
 # before (long) and after, on the cleaned cropped test and on raw Fidel test images
-for mc in "$FROM:configs/gen/rec_long.yml:runs/long/eval_fidel_clean.tsv" \
+for mc in "$FROM:$FROM_CFG:$(dirname "$FROM")/eval_fidel_clean.tsv" \
           "runs/$RUN/best_accuracy:configs/gen/rec_$RUN.yml:runs/$RUN/eval_fidel.tsv"; do
   IFS=: read -r m cfg tsv <<< "$mc"
   for imgs in data/fidel/test_crop data/fidel/test; do
@@ -96,9 +107,9 @@ for mc in "$FROM:configs/gen/rec_long.yml:runs/long/eval_fidel_clean.tsv" \
   done
 done
 
-for P in "${SETS[@]}"; do
+for P in "${SETS[@]}" data/real/constitution; do
   [[ -s $P/test/lines.txt ]] || continue
-  for mc in "$FROM:configs/gen/rec_long.yml" "runs/$RUN/best_accuracy:configs/gen/rec_$RUN.yml"; do
+  for mc in "$FROM:$FROM_CFG" "runs/$RUN/best_accuracy:configs/gen/rec_$RUN.yml"; do
     IFS=: read -r m cfg <<< "$mc"
     echo "$(ts) $P test: $m"
     $PY scripts/eval_rec.py -c "$cfg" --model "$m" --labels $P/test/lines.txt --images . 2>&1 \
