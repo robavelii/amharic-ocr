@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs ON the box (CPU only): export trained models for deployment and check the exports.
 #   nohup bash scripts/run_export.sh > logs/run_export.log 2>&1 &
-# For det and every rec model that exists (long2 or long, mobile, v6m):
+# For det and every rec model that exists (long2 or long, mobile, v6m, v6m_scan):
 #   1. tools/export_model.py -> export/<name>/ (Paddle inference model, CTC branch only)
 #   2. paddle2onnx            -> export/<name>.onnx for rec models (the plan's ONNX Runtime path)
 #   3. read N validation lines with the exported Paddle model and with ONNX Runtime;
@@ -29,7 +29,8 @@ main=long2; [[ -f runs/long2/best_accuracy.pdparams ]] || main=long
 models=("det:configs/gen/det.yml:runs/det/best_accuracy"
         "rec_server:configs/gen/rec_$main.yml:runs/$main/best_accuracy"
         "rec_mobile:configs/gen/rec_mobile_long.yml:runs/mobile/long/best_accuracy"
-        "rec_v6m:configs/gen/rec_v6m_long.yml:runs/v6m/long/best_accuracy")
+        "rec_v6m:configs/gen/rec_v6m_long.yml:runs/v6m/long/best_accuracy"
+        "rec_v6m_scan:configs/gen/rec_v6m_scan.yml:runs/v6m_scan/best_accuracy")
 
 # validation lines for the read check (cleaned Fidel val + long synthetic val)
 shuf -n "$N" --random-source=<(yes) logs/val_long.txt > logs/export_check.txt
