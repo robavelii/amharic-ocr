@@ -50,6 +50,8 @@ def main():
     ap.add_argument("--ds-width", action="store_true",
                     help="group batches by aspect ratio (label files need w,h columns: scripts/add_wh.py)")
     ap.add_argument("--max-w", type=int, default=3200, help="--ds-width: widest batch, px")
+    ap.add_argument("--scan-degrade", type=float, default=0,
+                    help="probability of scan-style damage on proclamation lines (paddle_ext/scan_degrade.py)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     st = dict(STAGES[a.stage])
@@ -97,6 +99,11 @@ def main():
     tr["dataset"]["label_file_list"] = a.train
     if a.ratio:
         tr["dataset"]["ratio_list"] = a.ratio
+    if a.scan_degrade:  # right after DecodeImage, so RecConAug's extra lines get it too (ext_op_transform_idx 2)
+        ts = tr["dataset"]["transforms"]
+        assert "DecodeImage" in ts[0], ts[0]
+        ts.insert(1, {"ScanDegrade": {"prob": a.scan_degrade, "match": ["proclamations"]}})
+        tr["dataset"]["ext_op_transform_idx"] = 2
     for t in tr["dataset"]["transforms"]:
         if "RecConAug" in t:
             t["RecConAug"]["image_shape"] = [48, st["width"], 3]

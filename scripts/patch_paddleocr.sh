@@ -17,3 +17,9 @@ for f in ppocr/modeling/backbones/rec_pphgnetv2.py ppocr/modeling/backbones/rec_
   sed -i 's/x = F.adaptive_avg_pool2d(x, \[1, 40\])/x = F.adaptive_avg_pool2d(x, [1, x.shape[3] \/\/ 2])  # amharic-ocr: width\/8 steps/' "$f"
   grep -q "amharic-ocr: width/8 steps" "$f" && echo "patched $(basename "$f")"
 done
+
+# Scan-style damage for clean rendered lines (make_rec_config.py --scan-degrade).
+cp /workspace/amharic-ocr/paddle_ext/scan_degrade.py ppocr/data/imaug/scan_degrade.py
+grep -q "from .scan_degrade import ScanDegrade" ppocr/data/imaug/__init__.py || \
+  sed -i 's/^from .operators import \*$/from .operators import *\nfrom .scan_degrade import ScanDegrade  # amharic-ocr/' ppocr/data/imaug/__init__.py
+grep -q "from .scan_degrade import ScanDegrade" ppocr/data/imaug/__init__.py && echo "added ScanDegrade"
