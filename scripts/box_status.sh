@@ -11,7 +11,7 @@ queue_up="$(pgrep -fc "^bash scripts/[q]ueue.sh")"
 alerts=()
 [[ $trainers -eq 0 ]] && alerts+=("no training process is running: the GPU is idle")
 [[ $queue_up -eq 0 ]] && alerts+=("the queue is not running")
-while read -r l; do alerts+=("$l"); done < <(grep -h "FAILED" logs/queue.log 2>/dev/null | cut -c1-140)
+while read -r l; do alerts+=("$l"); done < <(grep -h "FAILED" logs/queue*.log 2>/dev/null | cut -c1-140)
 avail_kb="$(df --output=avail / | tail -1)"
 [[ $avail_kb -lt 8000000 ]] && alerts+=("disk under 8 GB free")
 if [[ ${#alerts[@]} -gt 0 ]]; then
@@ -19,11 +19,13 @@ if [[ ${#alerts[@]} -gt 0 ]]; then
 fi
 echo
 echo "== queue"
-grep -v setlocale logs/queue.log 2>/dev/null | tail -n 5 | sed 's/^/  /'
+QLOG="$(ls -t logs/queue*.log 2>/dev/null | head -1)"  # newest queue (queue.log, queue2.log, ...)
+[[ -n $QLOG ]] && grep -v setlocale "$QLOG" | tail -n 5 | sed 's/^/  /'
 echo
 echo "== phases"
 for f in logs/train_s1.log logs/train_det.log logs/train_long.log logs/train_mobile_s1.log \
-         logs/train_mobile_long.log logs/train_v6m_s1.log logs/train_v6m_long.log; do
+         logs/train_mobile_long.log logs/train_v6m_s1.log logs/train_v6m_long.log logs/train_long2.log \
+         logs/train_v6m_scan.log; do
   [[ -f $f ]] || continue
   name="$(basename "$f" .log | sed 's/^train_//')"
   last="$(grep "epoch: \[" "$f" | tail -1)"
@@ -42,7 +44,8 @@ if [[ -f logs/train_trocr.log ]]; then
 fi
 echo
 echo "== results (Fidel test CER; test_crop = lines cropped to their ink)"
-for f in logs/run_s1.log logs/run_det.log logs/run_long.log logs/run_mobile.log logs/run_v6m.log logs/run_trocr.log; do
+for f in logs/run_s1.log logs/run_det.log logs/run_long.log logs/run_mobile.log logs/run_v6m.log logs/run_trocr.log \
+         logs/run_long2.log logs/run_v6m_scan.log; do
   [[ -f $f ]] || continue
   grep -qE "^(type|all) |hmean|^trocr |short-line" "$f" || continue
   echo "  -- $(basename "$f" .log | sed 's/^run_//')"
