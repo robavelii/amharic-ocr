@@ -16,7 +16,7 @@ elif [[ $trainers -eq 0 ]]; then
   alerts+=("no training process is running: the GPU is idle")
 fi
 [[ $queue_up -eq 0 ]] && alerts+=("the queue is not running")
-while read -r l; do alerts+=("$l"); done < <(grep -h "FAILED" logs/queue*.log 2>/dev/null | cut -c1-140)
+while read -r l; do alerts+=("$l"); done < <(grep -hE "FAILED|WARNING: the stop" logs/queue*.log logs/stop_at.log 2>/dev/null | cut -c1-140)
 avail_kb="$(df --output=avail / | tail -1)"
 [[ $avail_kb -lt 8000000 ]] && alerts+=("disk under 8 GB free")
 if [[ ${#alerts[@]} -gt 0 ]]; then

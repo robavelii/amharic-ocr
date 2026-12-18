@@ -5,6 +5,12 @@
 cd /workspace/amharic-ocr
 at="$(date -d "$1" +%s)" || exit 1
 echo "$(date '+%F %T') will stop the box at $1 unless it has stopped by then"
+# check now, not at the deadline, that the stop will work
+if ! check="$(NOBACKUP=1 DRY=1 bash scripts/run_stop.sh)"; then
+  echo "$check"; echo "$(date '+%F %T') WARNING: the stop check failed; this watchdog cannot stop the box"
+else
+  echo "$check" | grep -v " done$"
+fi
 while [[ $(date +%s) -lt $at ]]; do sleep 60; done
 echo "$(date '+%F %T') deadline reached: stopping"
 pkill -f "^bash scripts/[q]ueue.sh"
