@@ -70,51 +70,50 @@ The container gets 32 effective cores: render with 8 workers while a phase train
 
 ## Results so far
 
-Scan-style training, 16 Dec 2026: `v6m_scan` continues `v6m` (PP-OCRv6 medium) for 5 epochs
-(~2 h 54 m on the L40) on both proclamation training sets, with `paddle_ext/scan_degrade.py`
-applied to 80% of proclamation lines: skew, ink erosion or bleed, downscaling to 16-36 px,
-blur, binarisation or grey paper with faded ink, noise and JPEG. The rendered proclamation pages
-are clean, and this is meant to make them look like real scans.
-`scripts/run_long2.sh` scores the starting model and the new one on the same test sets
-(checkpoints, line crops):
+Best model, 16 Dec 2026: **`v6m_scan2`** (PP-OCRv6 medium), at **2.06% CER on the real
+constitution scans** (63.5% of lines exact), 0.09% on proclamations and Fidel typed 2.82% /
+handwritten 12.78%. Both plan targets are met (typed under 3%, handwritten under 15%).
+For speed, `mobile_scan` is close behind at 2.34% and runs about 2.5x faster as ONNX.
 
-| Test (CER) | Lines | `v6m` | `v6m_scan` |
-| --- | --- | --- | --- |
-| **Constitution 1995 (real scans)** | 1,782 | 2.51% | **2.30%** |
-| Proclamations | 4,989 | 1.02% | **0.10%** |
-| Proclamations, VG fonts | 1,110 | 1.58% | **0.39%** |
-| Fidel typed (cropped) | 5,890 | 2.85% | **2.82%** |
-| Fidel handwritten (cropped) | 6,005 | 14.85% | **12.72%** |
-
-Line accuracy on the constitution went from 55.2% to 59.9%. Native-width val CER fell from
-4.98% to 4.49% and was still falling at the last epoch. `v6m_scan` meets both plan targets and
-is the best model so far. Mobile and server models get the same treatment next
-(`run_mobile_scan.sh`, `run_server_scan.sh`); after them, `run_v6m_scan2.sh` continues
-`v6m_scan` at a lower learning rate.
+Scan-style training: the `*_scan` runs continue a finished model on both proclamation
+training sets, with `paddle_ext/scan_degrade.py` applied to 80% of proclamation lines: skew,
+ink erosion or bleed, downscaling to 16-36 px, blur, binarisation or grey paper with faded ink,
+noise and JPEG. The rendered proclamation pages are clean, and this makes them look like real
+scans. `v6m_scan` continues `v6m` for 5 epochs, `mobile_scan` continues `mobile` for 3,
+`server_scan` continues `long2` for 4. `v6m_scan2` continues `v6m_scan` for 10 more epochs at
+half the learning rate (5e-5); `scripts/run_v6m_scan2.sh` picks that start point only if
+`v6m_scan` beat `v6m` on the constitution. Every run picks its checkpoint with
+`scripts/pick_best.sh` (lowest native-width val CER) and is scored by `scripts/run_long2.sh`
+against its starting model on the same test sets.
 
 All models, 15-16 Dec 2026. `long` and `long2` are PP-OCRv5 server, `mobile` is PP-OCRv5
 mobile, `v6m` is PP-OCRv6 medium; `long2` continues `long` with Fidel handwriting sampled 3x
-plus the clean proclamation lines. Each model is scored as the checkpoint `scripts/pick_best.sh`
-chose (lowest native-width val CER). The table gives CER on line crops, with the raw Fidel
-images for typed lines in brackets:
+plus the clean proclamation lines. CER on line crops from the checkpoints, raw Fidel images for
+typed lines in brackets:
 
-| Model | Val CER | Fidel typed | Fidel handwritten | Fidel synthetic | Proclamations | Proclamations, VG |
-| --- | --- | --- | --- | --- | --- | --- |
-| `long` | n/a | 2.85% (3.46%) | 16.10% | 0.14% | 1.01% | 2.38% |
-| `long2` | 4.05% | 2.98% (3.60%) | 14.49% | 0.19% | 0.15% | 0.26% |
-| `mobile` | 6.35% | 2.95% (3.62%) | 20.08% | 0.23% | n/a | n/a |
-| `v6m` | 4.98% | 2.85% (3.45%) | 14.85% | 0.17% | 1.02% | 1.58% |
-| **`v6m_scan`** | **4.49%** | **2.82% (3.40%)** | **12.72%** | 0.17% | **0.10%** | 0.39% |
+| Model | Val CER | Constitution (scans) | Fidel typed | Fidel handwritten | Fidel synthetic | Proclamations | Proclamations, VG |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `long` | n/a | n/a | 2.85% (3.46%) | 16.10% | 0.14% | 1.01% | 2.38% |
+| `long2` | 4.05% | 3.05% | 2.98% (3.60%) | 14.49% | 0.19% | 0.15% | 0.26% |
+| `mobile` | 6.35% | 4.66% | 2.95% (3.62%) | 20.08% | 0.23% | 0.74% | 1.64% |
+| `v6m` | 4.98% | 2.51% | 2.85% (3.45%) | 14.85% | 0.17% | 1.02% | 1.58% |
+| `server_scan` | 4.04% | 2.39% | 2.92% (3.53%) | 14.86% | 0.23% | 0.13% | 0.60% |
+| `mobile_scan` | 6.28% | 2.34% | 2.96% (3.65%) | 16.07% | 0.23% | 0.15% | **0.25%** |
+| `v6m_scan` | 4.49% | 2.30% | **2.82% (3.40%)** | **12.72%** | 0.17% | 0.10% | 0.39% |
+| **`v6m_scan2`** | **3.94%** | **2.06%** | **2.82% (3.40%)** | 12.78% | **0.16%** | **0.09%** | **0.25%** |
 
-`long2` gained on handwriting and proclamations, but line accuracy on Fidel typed fell from
-85.8% to 78.2%. On the constitution scans the exported ONNX models scored `long2` 2.85%,
-`v6m` 2.56% and `mobile` 4.79%, against 2.51% for `long` (scored earlier, from its
-checkpoint). Training on clean rendered proclamation lines did not carry over to real scans;
-the scan-style damage in `v6m_scan` is the fix for that.
+Training on clean rendered proclamation lines did not carry over to real scans: `long2` got
+better on proclamations but worse on the constitution (3.05% against 2.51% for `v6m`). The
+scan-style damage fixed that for every model, most of all for `mobile` (4.66% to 2.34%, line
+accuracy 34% to 58%). `server_scan` learned little after its first epoch (val CER flat at
+4.0-4.2%) and got worse on VG-font proclamations. `v6m_scan2`'s val CER moved between 3.94% and
+4.66% over its 10 epochs; the pick was epoch 5.
 
 Exports (`scripts/run_export.sh`, checked on 300 lines with 8 CPU threads): the ONNX models are
-the fast path, at 39 ms/line for server, 21 ms/line for mobile and 63 ms/line for v6m.
-Paddle inference takes 640-1,060 ms/line on the same lines.
+the fast path, at 21-22 ms/line for mobile and `mobile_scan`, 39-42 ms/line for server and
+`server_scan`, and 54-64 ms/line for the v6m models. Paddle inference takes 640-1,060 ms/line on
+the same lines. All seven ONNX rec models and the det model (Paddle inference only: paddle2onnx
+2.1 can't convert it) are in the private HF repo under `export/`.
 Detection finds 92.2% of lines on 30 synthetic pages (precision 98.4%), at 7.15 s/page.
 TrOCR-base (`trocr`) lost badly on short lines: 10.05% CER on synthetic against about 0.7%
 for the Paddle models, and 43% on Fidel against about 8%.
